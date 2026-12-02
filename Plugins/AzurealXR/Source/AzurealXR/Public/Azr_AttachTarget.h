@@ -51,6 +51,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Azureal|Config")
 	float SnapRadius = 20.0f;
 
+	/**
+	 * Moves the attach zone (the Snap Radius sphere a held object has to enter) away from this
+	 * component, in the component's own space. Only the zone moves: the object still seats, and the
+	 * ghost still shows, at the component itself.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Azureal|Config", meta = (DisplayName = "Attach Zone Offset"))
+	FVector AttachZoneOffset = FVector::ZeroVector;
+
+	/** The attach zone itself, at Attach Zone Offset: where the pointer leads a held object. */
+	UFUNCTION(BlueprintPure, Category = "Azureal|Logic")
+	USceneComponent* GetAttachZone() const;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Azureal|Config")
 	float MagnetSpeed = 10.0f;
 
@@ -132,6 +144,9 @@ private:
 	// Helpers
 	void GenerateGhostFromClass();
 	USceneComponent* FindWidgetByName(FName Name);
+
+	/** Sizes the attach zone to Snap Radius and places it at Attach Zone Offset. */
+	void ApplyAttachZone();
 	FVector CalculateSurfaceAnchor(USceneComponent* Target, EAzr_TetherPos Pos);
 
 	// Overlap Event

@@ -101,6 +101,17 @@ void UAzr_AttachTarget::BeginPlay()
 			TriggerSphere->OnComponentEndOverlap.AddDynamic(this, &UAzr_AttachTarget::OnTriggerEndOverlap);
 			TriggerSphere->AttachToComponent(this, FAttachmentTransformRules::SnapToTargetIncludingScale);
 		}
+
+		// The snap above zeroes the zone's placement, so it is put back after it.
+		ApplyAttachZone();
+
+		// The widget only shows the description, but a widget component's default UI collision blocks
+		// the Visibility channel, which the desktop hand aims along. An object sitting inside the widget
+		// could not be grabbed: the hand stopped on the widget's surface instead of reaching it.
+		if (UPrimitiveComponent* Widget = Cast<UPrimitiveComponent>(FindWidgetByName(TargetWidgetName)))
+		{
+			Widget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
 	}
 
 	StartAnchor->SetVisibility(false);
@@ -296,6 +307,9 @@ void UAzr_AttachTarget::PerformAttach(AActor* OtherActor, UAzr_Grab* GrabComp)
 void UAzr_AttachTarget::OnRegister()
 {
 	Super::OnRegister();
+
+	// Here as well as in BeginPlay, so the zone shows where it will be in the Blueprint viewport.
+	ApplyAttachZone();
 #if WITH_EDITOR
 	if (GetWorld() && !GetWorld()->IsGameWorld())
 	{
@@ -311,7 +325,7 @@ void UAzr_AttachTarget::PostEditChangeProperty(FPropertyChangedEvent& PropertyCh
 	Super::PostEditChangeProperty(PropertyChangedEvent);
 	if (IsGarbageCollecting()) return;
 
-	if (TriggerSphere) TriggerSphere->SetSphereRadius(SnapRadius);
+	ApplyAttachZone();
 
 	GenerateGhostFromClass();
 	if (GetWorld() && !GetWorld()->IsGameWorld()) SetGhostVisibility(true);
@@ -589,6 +603,19 @@ FVector UAzr_AttachTarget::CalculateSurfaceAnchor(USceneComponent* Target, EAzr_
 
 	// Finally, add the vertical and horizontal slide offsets 
 	return WorldCenter + SurfacePush + (UpVec * TetherSettings.MeshOffset_Vertical) + (RightVec * TetherSettings.MeshOffset_Horizontal);
+}
+
+USceneComponent* UAzr_AttachTarget::GetAttachZone() const
+{
+	if (TriggerSphere) return TriggerSphere;
+	return const_cast<UAzr_AttachTarget*>(this);
+}
+
+void UAzr_AttachTarget::ApplyAttachZone()
+{
+	if (!TriggerSphere) return;
+	TriggerSphere->SetSphereRadius(SnapRadius);
+	TriggerSphere->SetRelativeLocation(AttachZoneOffset);
 }
 
 USceneComponent* UAzr_AttachTarget::FindWidgetByName(FName Name)

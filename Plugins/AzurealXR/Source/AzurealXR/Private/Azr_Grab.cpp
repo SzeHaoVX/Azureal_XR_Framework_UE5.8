@@ -25,6 +25,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Haptics/HapticFeedbackEffect_Base.h"
+#include "UObject/UObjectIterator.h"
 
 static int32 GlobalHighlightCount = 0;
 
@@ -618,37 +619,34 @@ void UAzr_Grab::SetTriggerThreshold(float NewThreshold)
 void UAzr_Grab::FindAndShowGhost()
 {
 	ClosestAttachTarget = nullptr;
-	FVector MyLoc = GetOwner()->GetActorLocation();
+	UWorld* World = GetWorld();
+	if (!World || !GetOwner()) return;
 
-	TArray<FHitResult> Hits;
-	FCollisionShape Sphere = FCollisionShape::MakeSphere(5000.0f);
-	FCollisionQueryParams QueryParams;
-	QueryParams.AddIgnoredActor(GetOwner());
+	// The sockets are looked through directly rather than found with a collision sweep. The sweep only
+	// saw a socket whose actor had some other component answering WorldStatic or WorldDynamic queries;
+	// on a bare socket that was only its widget, so taking the widget's collision away (it stopped the
+	// desktop hand) left the socket unfound and never armed, and nothing could attach to it.
+	const FVector MyLoc = GetOwner()->GetActorLocation();
+	float BestDistSq = FMath::Square(5000.0f);
 
-	GetWorld()->SweepMultiByChannel(Hits, MyLoc, MyLoc, FQuat::Identity, ECC_WorldDynamic, Sphere, QueryParams);
-
-	TArray<FHitResult> StaticHits;
-	GetWorld()->SweepMultiByChannel(StaticHits, MyLoc, MyLoc, FQuat::Identity, ECC_WorldStatic, Sphere, QueryParams);
-	Hits.Append(StaticHits);
-
-	for (const FHitResult& Hit : Hits)
+	for (TObjectIterator<UAzr_AttachTarget> It; It; ++It)
 	{
-		if (!Hit.GetActor()) continue;
-		TArray<UAzr_AttachTarget*> Targets;
-		Hit.GetActor()->GetComponents(Targets);
+		UAzr_AttachTarget* Target = *It;
+		if (!IsValid(Target) || Target->GetWorld() != World || Target->GetOwner() == GetOwner()) continue;
+		if (Target->bIsFilled || !Target->CompatibleClass) continue;
+		if (!GetOwner()->GetClass()->IsChildOf(Target->CompatibleClass)) continue;
+		if (ActiveAttachID > 0 && Target->AttachSequenceID != ActiveAttachID) continue;
 
-		for (UAzr_AttachTarget* Target : Targets)
+		// The nearest one, where the sweep used to take whichever it happened to report first.
+		const float DistSq = FVector::DistSquared(MyLoc, Target->GetComponentLocation());
+		if (DistSq <= BestDistSq)
 		{
-			if (!Target || Target->bIsFilled) continue;
-			if (!Target->CompatibleClass) continue;
-			if (!GetOwner()->GetClass()->IsChildOf(Target->CompatibleClass)) continue;
-			if (ActiveAttachID > 0 && Target->AttachSequenceID != ActiveAttachID) continue;
-
-			Target->SetGhostVisibility(true);
+			BestDistSq = DistSq;
 			ClosestAttachTarget = Target;
-			return;
 		}
 	}
+
+	if (ClosestAttachTarget.IsValid()) ClosestAttachTarget->SetGhostVisibility(true);
 }
 
 void UAzr_Grab::UpdatePointer(bool bIsGrabbing)
@@ -658,7 +656,9 @@ void UAzr_Grab::UpdatePointer(bool bIsGrabbing)
 
 	if (bIsAttachMode && bIsGrabbing && ClosestAttachTarget.IsValid())
 	{
-		Pointer->EnablePointer_TargetComponent(ClosestAttachTarget.Get());
+		// The zone, not the socket: with an Attach Zone Offset they are apart, and the zone is where the
+		// object has to be taken.
+		Pointer->EnablePointer_TargetComponent(ClosestAttachTarget->GetAttachZone());
 	}
 	else
 	{
