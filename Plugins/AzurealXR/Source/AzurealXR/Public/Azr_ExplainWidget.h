@@ -122,6 +122,23 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Azureal|Explain API")
 	void SetPlaybackCompleted();
 
+	/**
+	 * Start the narration exactly as pressing Play would: lock the button and fire OnPlayAudioClicked.
+	 * Does nothing unless the widget is waiting for Play, so it can never restart a step that has
+	 * already played. This is how Explain+ auto-plays the next step.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Azureal|Explain API")
+	void StartPlayback();
+
+	/**
+	 * Lock the button and show the playing caption while Explain+ waits to auto-play this step, so the
+	 * learner is never offered a Play button that is about to press itself. StartPlayback still starts
+	 * the step from here. InitializeStep clears it.
+	 *
+	 * C++ only: called on its own it would leave the button locked with nothing coming to unlock it.
+	 */
+	void ShowAutoPlayPending();
+
 	UFUNCTION(BlueprintCallable, Category = "Azureal|Explain API")
 	void SetHoveredByLeftHand(bool bIsHovering);
 
@@ -221,6 +238,9 @@ private:
 	// --- STATE TRACKING ---
 	EAzr_ExplainStepType CurrentStepType;
 	EAzr_ExplainWidgetState CurrentState;
+
+	/** Idle, but about to auto-play. See ShowAutoPlayPending. */
+	bool bAutoPlayPending = false;
 
 	bool bIsLeftHandHovering;
 	bool bIsRightHandHovering;

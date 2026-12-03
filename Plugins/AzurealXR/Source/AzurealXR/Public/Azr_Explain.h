@@ -103,6 +103,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explain Settings|Explain Plus")
 	FAzr_ExplainStep EndStep;
 
+	/**
+	 * Once the learner presses Continue, the next step's narration starts by itself instead of waiting
+	 * for Play again. The Start step still waits for Play, so the chain begins only when the learner is
+	 * ready, and Continue and Confirm always wait for the learner.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explain Settings|Explain Plus")
+	bool bAutoPlayNextStep = true;
+
+	/**
+	 * Seconds between the next step appearing and its narration starting.
+	 *
+	 * Never zero. The text reveal works out where the paragraph wraps from the widget's laid-out width,
+	 * and a widget shown this frame has not been laid out yet, so starting at once would leave words
+	 * hopping between lines. The pause also lets the learner find the new step before it speaks.
+	 * Throughout it the button is locked and already reads as playing.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explain Settings|Explain Plus",
+		meta = (EditCondition = "bAutoPlayNextStep", ClampMin = "0.1", UIMin = "0.1", Units = "s"))
+	float AutoPlayDelay = 0.5f;
+
 	// --- SPOKEN TEXT REVEAL ---
 	// The sentence is readable in full as soon as the widget appears. Once the learner presses Play it
 	// is cleared and rebuilt a letter at a time alongside the narration, so a slow reading reveals
@@ -244,6 +264,10 @@ private:
 	// The 0.2 s settle reveal, held so every hide can cancel it. Left running, it could show a
 	// cable that had been put back to sleep since.
 	FTimerHandle TetherSettleTimer;
+
+	// The pause before an auto-played step speaks, held so a new step or a disable can cancel it.
+	// Left running, it could start narration on a step the chain has already moved past.
+	FTimerHandle AutoPlayTimer;
 
 	UPROPERTY()
 	UMaterialParameterCollection* HighlightMPC;
@@ -397,6 +421,9 @@ private:
 	void HandlePlayAudioClicked();
 	UFUNCTION()
 	void HandleProceedClicked();
+
+	/** Start the current step's narration as a Play press would. See bAutoPlayNextStep. */
+	void StartAutoPlay();
 
 	/** Loudness of the narration, delivered continuously while the clip plays. */
 	UFUNCTION()

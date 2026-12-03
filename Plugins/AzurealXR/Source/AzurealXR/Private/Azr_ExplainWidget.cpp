@@ -54,6 +54,7 @@ void UAzr_ExplainWidget::NativeConstruct() {
 void UAzr_ExplainWidget::InitializeStep(EAzr_ExplainStepType InStepType) {
     CurrentStepType = InStepType;
     CurrentState = EAzr_ExplainWidgetState::Idle;
+    bAutoPlayPending = false;
 
     if (AudioProgressBar) {
         AudioProgressBar->SetPercent(0.0f);
@@ -315,18 +316,36 @@ void UAzr_ExplainWidget::OnInteractionButtonClicked() {
     }
 
     if (CurrentState == EAzr_ExplainWidgetState::Idle) {
-        CurrentState = EAzr_ExplainWidgetState::Playing;
-        UpdateButtonVisuals();
-        OnPlayAudioClicked.Broadcast();
+        StartPlayback();
     }
     else if (CurrentState == EAzr_ExplainWidgetState::Completed) {
         OnProceedClicked.Broadcast();
     }
 }
 
+void UAzr_ExplainWidget::StartPlayback() {
+    if (CurrentState != EAzr_ExplainWidgetState::Idle) {
+        return;
+    }
+
+    CurrentState = EAzr_ExplainWidgetState::Playing;
+    bAutoPlayPending = false;
+    UpdateButtonVisuals();
+    OnPlayAudioClicked.Broadcast();
+}
+
+void UAzr_ExplainWidget::ShowAutoPlayPending() {
+    if (CurrentState != EAzr_ExplainWidgetState::Idle) {
+        return;
+    }
+
+    bAutoPlayPending = true;
+    UpdateButtonVisuals();
+}
+
 // --- NATIVE HOVER EVENTS (HAPTICS ONLY) ---
 void UAzr_ExplainWidget::OnInteractionButtonHovered() {
-    if (CurrentState == EAzr_ExplainWidgetState::Playing) return;
+    if (CurrentState == EAzr_ExplainWidgetState::Playing || bAutoPlayPending) return;
 
     if (APlayerController* PC = Cast<APlayerController>(GetOwningPlayer())) {
         if (bIsLeftHandHovering) PC->SetHapticsByValue(1.0f, 1.0f, EControllerHand::Left);
@@ -417,8 +436,9 @@ void UAzr_ExplainWidget::UpdateButtonVisuals() {
 
     switch (CurrentState) {
     case EAzr_ExplainWidgetState::Idle:
-        InteractionButton->SetIsEnabled(true);
-        ActionText->SetText(GetLocalizedText(Text_PlayAudio));
+        // About to auto-play reads as playing: the narration is a moment away and Play is not for pressing.
+        InteractionButton->SetIsEnabled(!bAutoPlayPending);
+        ActionText->SetText(GetLocalizedText(bAutoPlayPending ? Text_PlayingAudio : Text_PlayAudio));
         break;
 
     case EAzr_ExplainWidgetState::Playing:

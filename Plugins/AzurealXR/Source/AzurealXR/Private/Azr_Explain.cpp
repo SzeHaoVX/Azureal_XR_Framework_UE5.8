@@ -168,6 +168,8 @@ void UAzr_Explain::DisableExplain() {
 
     bIsActive = false;
 
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(AutoPlayTimer);
+
     if (ActiveAudioComp) ActiveAudioComp->Stop();
 
     bRevealActive = false;
@@ -346,6 +348,9 @@ void UAzr_Explain::HideAllWidgets() {
 }
 
 void UAzr_Explain::LoadStep(const FAzr_ExplainStep& StepData, EAzr_ExplainStepType StepType) {
+    // An auto-play still waiting belongs to the step being replaced.
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(AutoPlayTimer);
+
     // 1. Clean up visuals from the previous step
     ToggleTether(false);
     ToggleHighlight(false);
@@ -869,6 +874,32 @@ void UAzr_Explain::HandleProceedClicked() {
         OnExplainPlusCompleted.Broadcast(2 + MiddleSteps.Num());
         DisableExplain();
     }
+
+    // Continue has just brought up the next step of the chain, so it speaks without another Play.
+    // Confirm and a Single explain both end in DisableExplain, which leaves the component inactive.
+    // Checked after the fact rather than per branch because a Blueprint bound to
+    // OnExplainPlusCompleted may have disabled the component from inside the broadcast.
+    if (bIsActive && bIsPlusMode && bAutoPlayNextStep && CurrentStepType != EAzr_ExplainStepType::Start) {
+        if (UWorld* World = GetWorld()) {
+            // The step has just come up showing Play; for the length of the pause that would be a button
+            // the learner is not meant to press, so it shows as already playing instead.
+            if (ActiveExplainUI) ActiveExplainUI->ShowAutoPlayPending();
+
+            World->GetTimerManager().SetTimer(AutoPlayTimer, this, &UAzr_Explain::StartAutoPlay,
+                FMath::Max(AutoPlayDelay, 0.1f), false);
+        }
+    }
+}
+
+void UAzr_Explain::StartAutoPlay() {
+    // The learner may have pressed Play during the pause; the widget ignores a second start anyway.
+    if (!bIsActive || bIsStepRunning || !ActiveExplainUI) {
+        return;
+    }
+
+    // Through the widget rather than straight to HandlePlayAudioClicked, so the button locks and shows
+    // the playing caption exactly as it does for a press.
+    ActiveExplainUI->StartPlayback();
 }
 
 // --- VISUAL HELPERS ---
